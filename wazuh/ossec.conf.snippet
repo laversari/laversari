@@ -1,0 +1,91 @@
+<!--
+  Wazuh - Configuração para leitura de logs do MongoDB Atlas (AtlasDB) via S3
+  ============================================================================
+
+  Adicione este bloco dentro da tag <ossec_config> no arquivo:
+    /var/ossec/etc/ossec.conf
+
+  IMPORTANTE: Substitua os valores entre colchetes <> pelos seus dados reais.
+-->
+
+<ossec_config>
+
+  <!-- =========================================================
+       Módulo AWS S3 - Leitura de logs do MongoDB Atlas
+       ========================================================= -->
+  <wodle name="aws-s3">
+    <disabled>no</disabled>
+
+    <!-- Intervalo de verificação de novos logs no S3 -->
+    <interval>5m</interval>
+
+    <!-- Executa imediatamente ao iniciar o Wazuh -->
+    <run_on_start>yes</run_on_start>
+
+    <!-- Continua mesmo se encontrar erros em alguns arquivos -->
+    <skip_on_error>yes</skip_on_error>
+
+    <!--
+      Bucket com logs de AUDITORIA do MongoDB Atlas.
+      No Atlas, vá em: Project Settings > Audit Log > Export to S3
+      O tipo "custom" é obrigatório para logs que não são de serviços AWS nativos.
+    -->
+    <bucket type="custom">
+      <name><NOME-DO-SEU-BUCKET-S3></name>
+
+      <!--
+        Prefixo (pasta) onde o Atlas coloca os logs de auditoria.
+        Exemplo: "mongodb-atlas/audit/" ou deixe vazio se estiver na raiz.
+      -->
+      <path>audit/</path>
+
+      <!--
+        Autenticação AWS - escolha UMA das opções abaixo:
+
+        OPÇÃO 1 (recomendada): IAM Role associada à EC2
+        Não precisa de chaves. Basta que a EC2 tenha uma Role com permissão
+        s3:GetObject e s3:ListBucket no bucket.
+        Deixe este bloco sem credenciais explícitas.
+
+        OPÇÃO 2: AWS Profile configurado em ~/.aws/credentials
+          <aws_profile>default</aws_profile>
+
+        OPÇÃO 3: Chaves de acesso diretas (menos recomendado)
+          <access_key>SUA_ACCESS_KEY</access_key>
+          <secret_key>SUA_SECRET_KEY</secret_key>
+      -->
+
+      <!-- Só processa logs a partir desta data (evita reprocessar tudo) -->
+      <only_logs_after>2024-01-01</only_logs_after>
+
+      <!-- Região AWS do bucket -->
+      <aws_profile>default</aws_profile>
+    </bucket>
+
+    <!--
+      Se você também tem os logs de sistema (mongod/mongos) exportados
+      em um prefixo separado, adicione outro bucket aqui:
+    -->
+    <bucket type="custom">
+      <name><NOME-DO-SEU-BUCKET-S3></name>
+      <path>logs/</path>
+      <only_logs_after>2024-01-01</only_logs_after>
+      <aws_profile>default</aws_profile>
+    </bucket>
+
+  </wodle>
+
+
+  <!-- =========================================================
+       Localfiles adicionais - se você montar o S3 localmente via
+       s3fs ou aws s3 sync, pode usar localfile em vez do wodle
+       ========================================================= -->
+  <!--
+  <localfile>
+    <log_format>multi-line-regex</log_format>
+    <location>/var/log/mongodb-atlas/audit/*.json</location>
+    <multiline-regex>^\{</multiline-regex>
+  </localfile>
+  -->
+
+</ossec_config>

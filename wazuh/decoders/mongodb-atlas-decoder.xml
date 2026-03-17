@@ -1,0 +1,120 @@
+<!--
+  Wazuh Decoders - MongoDB Atlas (AtlasDB)
+  ==========================================
+
+  Instale copiando para: /var/ossec/etc/decoders/mongodb-atlas-decoder.xml
+  Depois reinicie o Wazuh: sudo systemctl restart wazuh-manager
+
+  Cobre dois formatos de log do Atlas:
+    1. Audit Logs (JSON) - gerados pelo mecanismo de auditoria
+    2. MongoDB System Logs (JSON) - formato novo a partir do MongoDB 4.4+
+    3. MongoDB System Logs (texto) - formato antigo (pré-4.4)
+-->
+
+
+<!-- ================================================================
+     DECODERS DE AUDITORIA DO MONGODB ATLAS
+     Formato JSON: {"atype":"...", "ts":{"$date":"..."}, ...}
+     ================================================================ -->
+
+<!-- Decoder raiz: identifica logs de auditoria do Atlas vindos do S3 -->
+<decoder name="mongodb-atlas-audit">
+  <prematch>{"atype":</prematch>
+</decoder>
+
+<!-- Decodifica os campos do JSON de auditoria -->
+<decoder name="mongodb-atlas-audit-json">
+  <parent>mongodb-atlas-audit</parent>
+  <use_own_name>true</use_own_name>
+  <plugin_decoder>JSON_Decoder</plugin_decoder>
+</decoder>
+
+<!-- Extrai campos específicos do audit log -->
+<decoder name="mongodb-atlas-audit-fields">
+  <parent>mongodb-atlas-audit</parent>
+  <use_own_name>true</use_own_name>
+  <regex type="pcre2">"atype"\s*:\s*"([^"]+)"</regex>
+  <order>mongodb.atype</order>
+</decoder>
+
+<decoder name="mongodb-atlas-audit-user">
+  <parent>mongodb-atlas-audit</parent>
+  <use_own_name>true</use_own_name>
+  <regex type="pcre2">"users"\s*:\s*\[\s*\{\s*"user"\s*:\s*"([^"]+)"\s*,\s*"db"\s*:\s*"([^"]+)"</regex>
+  <order>srcuser, mongodb.db</order>
+</decoder>
+
+<decoder name="mongodb-atlas-audit-remote">
+  <parent>mongodb-atlas-audit</parent>
+  <use_own_name>true</use_own_name>
+  <regex type="pcre2">"remote"\s*:\s*\{\s*"ip"\s*:\s*"([^"]+)"\s*,\s*"port"\s*:\s*(\d+)</regex>
+  <order>srcip, srcport</order>
+</decoder>
+
+<decoder name="mongodb-atlas-audit-result">
+  <parent>mongodb-atlas-audit</parent>
+  <use_own_name>true</use_own_name>
+  <regex type="pcre2">"result"\s*:\s*(\d+)</regex>
+  <order>mongodb.result_code</order>
+</decoder>
+
+
+<!-- ================================================================
+     DECODERS DE LOGS DE SISTEMA DO MONGODB (formato JSON, >= 4.4)
+     Formato: {"t":{"$date":"..."},"s":"...","c":"...","id":...,"msg":"..."}
+     ================================================================ -->
+
+<decoder name="mongodb-atlas-syslog">
+  <prematch>{"t":{"$date":</prematch>
+</decoder>
+
+<decoder name="mongodb-atlas-syslog-json">
+  <parent>mongodb-atlas-syslog</parent>
+  <use_own_name>true</use_own_name>
+  <plugin_decoder>JSON_Decoder</plugin_decoder>
+</decoder>
+
+<decoder name="mongodb-atlas-syslog-severity">
+  <parent>mongodb-atlas-syslog</parent>
+  <use_own_name>true</use_own_name>
+  <regex type="pcre2">"s"\s*:\s*"([^"]+)"</regex>
+  <order>mongodb.severity</order>
+</decoder>
+
+<decoder name="mongodb-atlas-syslog-component">
+  <parent>mongodb-atlas-syslog</parent>
+  <use_own_name>true</use_own_name>
+  <regex type="pcre2">"c"\s*:\s*"([^"]+)"</regex>
+  <order>mongodb.component</order>
+</decoder>
+
+<decoder name="mongodb-atlas-syslog-msg">
+  <parent>mongodb-atlas-syslog</parent>
+  <use_own_name>true</use_own_name>
+  <regex type="pcre2">"msg"\s*:\s*"([^"]+)"</regex>
+  <order>mongodb.message</order>
+</decoder>
+
+<decoder name="mongodb-atlas-syslog-ctx">
+  <parent>mongodb-atlas-syslog</parent>
+  <use_own_name>true</use_own_name>
+  <regex type="pcre2">"ctx"\s*:\s*"([^"]+)"</regex>
+  <order>mongodb.context</order>
+</decoder>
+
+
+<!-- ================================================================
+     DECODERS DE LOGS DE SISTEMA DO MONGODB (formato texto, < 4.4)
+     Formato: 2024-01-01T00:00:00.000+0000 I  NETWORK  [conn1] message
+     ================================================================ -->
+
+<decoder name="mongodb-atlas-syslog-text">
+  <prematch type="pcre2">^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+[+-]\d{4}\s+[IWEF]\s+</prematch>
+</decoder>
+
+<decoder name="mongodb-atlas-syslog-text-fields">
+  <parent>mongodb-atlas-syslog-text</parent>
+  <use_own_name>true</use_own_name>
+  <regex type="pcre2">^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+[+-]\d{4})\s+([IWEF])\s+(\w+)\s+\[([^\]]+)\]\s+(.*)</regex>
+  <order>mongodb.timestamp, mongodb.severity, mongodb.component, mongodb.context, mongodb.message</order>
+</decoder>
