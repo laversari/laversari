@@ -1,0 +1,271 @@
+<!--
+  Wazuh Rules - MongoDB Atlas (AtlasDB)
+  ======================================
+
+  Instale copiando para: /var/ossec/etc/rules/mongodb-atlas-rules.xml
+  Depois reinicie o Wazuh: sudo systemctl restart wazuh-manager
+
+  Faixa de IDs de regras: 110000-110099 (customizável - verifique conflitos)
+  Para verificar regras existentes: grep -r "id=\"11" /var/ossec/ruleset/rules/
+-->
+
+<group name="mongodb,mongodb-atlas,atlasdb,">
+
+  <!-- ================================================================
+       REGRAS BASE - Identificação geral de logs do Atlas
+       ================================================================ -->
+
+  <rule id="110000" level="0">
+    <decoded_as>mongodb-atlas-audit</decoded_as>
+    <description>MongoDB Atlas: evento de auditoria detectado</description>
+    <group>mongodb_audit,</group>
+  </rule>
+
+  <rule id="110001" level="0">
+    <decoded_as>mongodb-atlas-syslog</decoded_as>
+    <description>MongoDB Atlas: log de sistema (JSON) detectado</description>
+    <group>mongodb_syslog,</group>
+  </rule>
+
+  <rule id="110002" level="0">
+    <decoded_as>mongodb-atlas-syslog-text</decoded_as>
+    <description>MongoDB Atlas: log de sistema (texto) detectado</description>
+    <group>mongodb_syslog,</group>
+  </rule>
+
+
+  <!-- ================================================================
+       AUTENTICAÇÃO
+       ================================================================ -->
+
+  <!-- Login bem-sucedido -->
+  <rule id="110010" level="3">
+    <if_sid>110000</if_sid>
+    <field name="mongodb.atype">^authenticate$</field>
+    <field name="mongodb.result_code">^0$</field>
+    <description>MongoDB Atlas: autenticação bem-sucedida - usuário $(srcuser)</description>
+    <group>authentication_success,</group>
+  </rule>
+
+  <!-- Falha de autenticação -->
+  <rule id="110011" level="5">
+    <if_sid>110000</if_sid>
+    <field name="mongodb.atype">^authenticate$</field>
+    <field name="mongodb.result_code">^(?!0$)\d+$</field>
+    <description>MongoDB Atlas: falha de autenticação - usuário $(srcuser) de $(srcip)</description>
+    <group>authentication_failed,</group>
+  </rule>
+
+  <!-- Múltiplas falhas de autenticação (possível brute force) -->
+  <rule id="110012" level="10" frequency="5" timeframe="120">
+    <if_matched_sid>110011</if_matched_sid>
+    <same_field>srcip</same_field>
+    <description>MongoDB Atlas: múltiplas falhas de autenticação do IP $(srcip) - possível brute force</description>
+    <group>authentication_failures,brute_force,</group>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+  </rule>
+
+  <!-- Logout -->
+  <rule id="110013" level="2">
+    <if_sid>110000</if_sid>
+    <field name="mongodb.atype">^logout$</field>
+    <description>MongoDB Atlas: logout - usuário $(srcuser)</description>
+    <group>authentication_success,</group>
+  </rule>
+
+
+  <!-- ================================================================
+       OPERAÇÕES ADMINISTRATIVAS
+       ================================================================ -->
+
+  <!-- Criação de usuário -->
+  <rule id="110020" level="5">
+    <if_sid>110000</if_sid>
+    <field name="mongodb.atype">^createUser$</field>
+    <description>MongoDB Atlas: novo usuário criado por $(srcuser)</description>
+    <group>adduser,</group>
+    <mitre>
+      <id>T1136</id>
+    </mitre>
+  </rule>
+
+  <!-- Remoção de usuário -->
+  <rule id="110021" level="5">
+    <if_sid>110000</if_sid>
+    <field name="mongodb.atype">^dropUser$</field>
+    <description>MongoDB Atlas: usuário removido por $(srcuser)</description>
+    <group>user_deletion,</group>
+  </rule>
+
+  <!-- Atualização de usuário -->
+  <rule id="110022" level="4">
+    <if_sid>110000</if_sid>
+    <field name="mongodb.atype">^updateUser$</field>
+    <description>MongoDB Atlas: usuário atualizado por $(srcuser)</description>
+    <group>user_change,</group>
+  </rule>
+
+  <!-- Concessão de roles -->
+  <rule id="110023" level="5">
+    <if_sid>110000</if_sid>
+    <field name="mongodb.atype">^grantRolesToUser$</field>
+    <description>MongoDB Atlas: roles concedidas a usuário por $(srcuser)</description>
+    <group>privilege_escalation,</group>
+    <mitre>
+      <id>T1078</id>
+    </mitre>
+  </rule>
+
+  <!-- Revogação de roles -->
+  <rule id="110024" level="4">
+    <if_sid>110000</if_sid>
+    <field name="mongodb.atype">^revokeRolesFromUser$</field>
+    <description>MongoDB Atlas: roles revogadas de usuário por $(srcuser)</description>
+    <group>user_change,</group>
+  </rule>
+
+
+  <!-- ================================================================
+       OPERAÇÕES DE BANCO DE DADOS
+       ================================================================ -->
+
+  <!-- Drop de collection -->
+  <rule id="110030" level="6">
+    <if_sid>110000</if_sid>
+    <field name="mongodb.atype">^drop$</field>
+    <description>MongoDB Atlas: collection removida por $(srcuser)</description>
+    <group>database_change,</group>
+    <mitre>
+      <id>T1485</id>
+    </mitre>
+  </rule>
+
+  <!-- Drop de database -->
+  <rule id="110031" level="7">
+    <if_sid>110000</if_sid>
+    <field name="mongodb.atype">^dropDatabase$</field>
+    <description>MongoDB Atlas: DATABASE REMOVIDA por $(srcuser) de $(srcip)</description>
+    <group>database_change,</group>
+    <mitre>
+      <id>T1485</id>
+    </mitre>
+  </rule>
+
+  <!-- Criação de index -->
+  <rule id="110032" level="3">
+    <if_sid>110000</if_sid>
+    <field name="mongodb.atype">^createIndex$</field>
+    <description>MongoDB Atlas: índice criado por $(srcuser)</description>
+    <group>database_change,</group>
+  </rule>
+
+  <!-- Rename de collection -->
+  <rule id="110033" level="5">
+    <if_sid>110000</if_sid>
+    <field name="mongodb.atype">^renameCollection$</field>
+    <description>MongoDB Atlas: collection renomeada por $(srcuser)</description>
+    <group>database_change,</group>
+  </rule>
+
+
+  <!-- ================================================================
+       ACESSO A DADOS (CRUD)
+       ================================================================ -->
+
+  <!-- Operações de busca (find) -->
+  <rule id="110040" level="2">
+    <if_sid>110000</if_sid>
+    <field name="mongodb.atype">^find$</field>
+    <description>MongoDB Atlas: operação de busca por $(srcuser)</description>
+    <group>database_access,</group>
+  </rule>
+
+  <!-- Inserção de dados -->
+  <rule id="110041" level="2">
+    <if_sid>110000</if_sid>
+    <field name="mongodb.atype">^insert$</field>
+    <description>MongoDB Atlas: inserção de dados por $(srcuser)</description>
+    <group>database_write,</group>
+  </rule>
+
+  <!-- Atualização de dados -->
+  <rule id="110042" level="2">
+    <if_sid>110000</if_sid>
+    <field name="mongodb.atype">^update$</field>
+    <description>MongoDB Atlas: atualização de dados por $(srcuser)</description>
+    <group>database_write,</group>
+  </rule>
+
+  <!-- Remoção de dados -->
+  <rule id="110043" level="4">
+    <if_sid>110000</if_sid>
+    <field name="mongodb.atype">^remove$</field>
+    <description>MongoDB Atlas: remoção de dados por $(srcuser) de $(srcip)</description>
+    <group>database_write,</group>
+    <mitre>
+      <id>T1485</id>
+    </mitre>
+  </rule>
+
+
+  <!-- ================================================================
+       CONFIGURAÇÃO E SEGURANÇA
+       ================================================================ -->
+
+  <!-- Mudança em configuração do servidor -->
+  <rule id="110050" level="7">
+    <if_sid>110000</if_sid>
+    <field name="mongodb.atype">^applicationMessage$|^serverStatus$</field>
+    <description>MongoDB Atlas: operação administrativa no servidor por $(srcuser)</description>
+    <group>configuration_changed,</group>
+  </rule>
+
+  <!-- Acesso de IP não esperado -->
+  <rule id="110051" level="6">
+    <if_sid>110000</if_sid>
+    <field name="srcip">^\b(?!10\.|172\.1[6-9]\.|172\.2[0-9]\.|172\.3[0-1]\.|192\.168\.)\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b$</field>
+    <description>MongoDB Atlas: acesso de IP externo $(srcip) por $(srcuser)</description>
+    <group>network_access,</group>
+  </rule>
+
+
+  <!-- ================================================================
+       SEVERIDADE DO SISTEMA (logs mongod/mongos)
+       ================================================================ -->
+
+  <!-- Log de Warning -->
+  <rule id="110060" level="5">
+    <if_sid>110001,110002</if_sid>
+    <field name="mongodb.severity">^W$|^Warning$</field>
+    <description>MongoDB Atlas: aviso do sistema - $(mongodb.message)</description>
+    <group>mongodb_warning,</group>
+  </rule>
+
+  <!-- Log de Erro -->
+  <rule id="110061" level="7">
+    <if_sid>110001,110002</if_sid>
+    <field name="mongodb.severity">^E$|^Error$</field>
+    <description>MongoDB Atlas: erro do sistema - $(mongodb.message)</description>
+    <group>mongodb_error,</group>
+  </rule>
+
+  <!-- Log Fatal -->
+  <rule id="110062" level="12">
+    <if_sid>110001,110002</if_sid>
+    <field name="mongodb.severity">^F$|^Fatal$</field>
+    <description>MongoDB Atlas: ERRO FATAL no sistema - $(mongodb.message)</description>
+    <group>mongodb_error,system_error,</group>
+  </rule>
+
+  <!-- Problema de rede -->
+  <rule id="110063" level="6">
+    <if_sid>110001,110002</if_sid>
+    <field name="mongodb.component">^NETWORK$</field>
+    <field name="mongodb.severity">^E$|^W$</field>
+    <description>MongoDB Atlas: problema de rede - $(mongodb.message)</description>
+    <group>mongodb_network,</group>
+  </rule>
+
+</group>
